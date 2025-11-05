@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Iterable
 import pandas as pd
 
 
@@ -41,6 +41,64 @@ def compute_core_metrics(normalized: List[Dict[str, Any]]) -> Dict[str, Any]:
             out["midia"]["cpm"] = (custo / imp) * 1000.0
 
     return out
+
+
+def compute_ga_breakdown(df: pd.DataFrame, brand_terms: Iterable[str] | None = None) -> Dict[str, Any]:
+    """
+    Consolida sessões por categorias: direto, orgânico, pesquisa institucional (marca), outros.
+    Heurísticas:
+      - direto: source == '(direct)' ou medium em ('(none)', 'direct')
+      - orgânico: medium == 'organic' ou source in ['google','bing','yahoo'] e medium contém 'organic'
+      - pesquisa institucional: derivada de 'campaign'/'utm_campaign'/'keyword' contendo termos de marca
+    """
+    if df is None or df.empty:
+        return {}
+
+    # Normalizar possíveis colunas GA
+    cols = {c.lower(): c for c in df.columns}
+    source_col = cols.get("source") or cols.get("origem") or cols.get("source/medium")
+    medium_col = cols.get("medium") or cols.get("midia")
+    campaign_col = cols.get("campaign") or cols.get("utm_campaign")
+    keyword_col = cols.get("keyword")
+    sessions_col = cols.get("sessoes") or cols.get("sessions")
+
+    if not sessions_col:
+        return {}
+
+    brand_terms = [t.strip().lower() for t in (brand_terms or []) if t and len(t) > 1]
+
+    def is_direct(row) -> bool:
+        s = str(row.get(source_col, "")).lower() if source_col else ""
+        m = str(row.get(medium_col, "")).lower() if medium_col else ""
+        return s == "(direct)" or m in ("(none)", "direct")
+
+    def is_organic(row) -> bool:
+        s = str(row.get(source_col, "")).lower() if source_col else ""
+        m = str(row.get(medium_col, "")).lower() if medium_col else ""
+        return (m == "organic") or (s in ("google", "bing", "yahoo") and "organic" in m)
+
+    def is_brand_search(row) -> bool:
+        text = " ".join(
+            str(row.get(c, ""))
+            for c in [campaign_col, keyword_col]
+            if c is not None
+        ).lower()
+        return any(bt in text for bt in brand_terms) if brand_terms else False
+
+    df = df.copy()
+    df["_direct"] = df.apply(is_direct, axis=1)
+    df["_organic"] = df.apply(is_organic, axis=1)
+    df["_brand"] = df.apply(is_brand_search, axis=1)
+
+    total = float(df[sessions_col].fillna(0).sum())
+    buckets = {
+        "direto": float(df.loc[df["_direct"], sessions_col].fillna(0).sum()),
+        "organico": float(df.loc[df["_organic"], sessions_col].fillna(0).sum()),
+        "pesquisa_institucional": float(df.loc[df["_brand"], sessions_col].fillna(0).sum()),
+    }
+    buckets["outros"] = max(0.0, total - sum(buckets.values()))
+
+    return {"total_sessoes": total, "por_categoria": buckets}
 
 
 def compute_tv_web_uplift(tv_df: pd.DataFrame, web_df: pd.DataFrame, window_min: int = 30) -> Optional[float]:
@@ -103,4 +161,3 @@ def _safe_max(df: pd.DataFrame, col: str) -> Optional[float]:
         s = df[col].dropna()
         return float(s.max()) if not s.empty else None
     return None
-

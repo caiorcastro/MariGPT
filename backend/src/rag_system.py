@@ -68,7 +68,8 @@ class DataRAGSystem:
         return inter / (1 + math.log(1 + len(d_tokens)))
 
     def _tokens(self, text: str) -> set:
-        return set(re.findall(r"[\p{L}\p{N}]+", text.lower(), flags=re.UNICODE)) if text else set()
+        # Python re não suporta \p{L}; usar \w com UNICODE é suficiente aqui
+        return set(re.findall(r"\w+", text.lower(), flags=re.UNICODE)) if text else set()
 
     def _ibope_to_text(self, df) -> str:
         lines = ["Tipo: IBOPE (audiência de TV)"]
@@ -100,4 +101,3 @@ class DataRAGSystem:
         lines.append("Amostra:")
         lines.append(df.head(10).to_string(index=False))
         return "\n".join(lines)
-

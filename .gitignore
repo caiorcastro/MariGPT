@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.venv/
+.env
+.env.*
+
+# Data/outputs
+chroma_db/
+outputs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+
+# Node (future frontend)
+node_modules/
+.npmrc
+
+# Python build
+build/
+dist/
+*.egg-info/

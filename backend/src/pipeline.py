@@ -7,7 +7,14 @@ from .analyzer import IntelligentFileAnalyzer
 from .rag_system import DataRAGSystem
 from .perplexity_client import PerplexityClient
 from .source_tracker import SourceTracker
-from .data_processing import compute_core_metrics, compute_tv_web_uplift
+from .data_processing import (
+    compute_core_metrics,
+    compute_tv_web_uplift,
+    compute_ga_breakdown,
+)
+import json
+import os
+from pathlib import Path
 
 
 class MediaReportPipeline:
@@ -33,7 +40,12 @@ class MediaReportPipeline:
                 self._perplexity_available = False
 
     def process_full_report(
-        self, briefing: Dict[str, Any], uploaded_files: List[str], user_id: Optional[str] = None
+        self,
+        briefing: Dict[str, Any],
+        uploaded_files: List[str],
+        user_id: Optional[str] = None,
+        save_snapshot: bool = True,
+        snapshot_dir: Optional[str] = None,
     ) -> Dict[str, Any]:
         session_id = user_id or "session"
 
@@ -63,6 +75,11 @@ class MediaReportPipeline:
         except Exception:
             uplift = None
 
+        # 3.1) Breakdown GA por categoria (direto/organico/pesquisa institucional)
+        brand_terms = self._brand_terms_from_cliente(briefing.get("cliente"))
+        if web_df is not None:
+            metrics["analytics"]["breakdown_fontes"] = compute_ga_breakdown(web_df, brand_terms)
+
         # 4) Gerar contexto (RAG) para a pesquisa
         rag_context = self.rag.get_relevant_context(
             question=(briefing.get("objetivo") or "dados e insights"), session_id=session_id, k=3
@@ -80,14 +97,20 @@ class MediaReportPipeline:
         # 6) Montar narrativa (slides separados por ---)
         narrative = self._build_narrative(briefing, metrics, uplift, research)
 
-        # 7) Saída
-        return {
+        result = {
             "success": True,
             "narrative": narrative,
             "metrics": metrics,
             "uplift": uplift,
             "perplexity": {k: v for k, v in (research or {}).items() if k != "raw_response"},
         }
+        # 7) Snapshot JSON em disco (opcional)
+        if save_snapshot:
+            try:
+                self._save_snapshot(result, briefing, analyzed, normalized, rag_context, snapshot_dir)
+            except Exception:
+                pass
+        return result
 
     # --- Internals
     def _build_narrative(
@@ -155,3 +178,56 @@ class MediaReportPipeline:
 
         return "\n".join(parts)
 
+    def _brand_terms_from_cliente(self, cliente: Optional[str]) -> list[str]:
+        if not cliente:
+            return []
+        raw = str(cliente).lower()
+        tokens = [t for t in re_split_words(raw) if t not in PT_STOPWORDS and len(t) > 1]
+        return tokens[:6]
+
+    def _save_snapshot(
+        self,
+        result: Dict[str, Any],
+        briefing: Dict[str, Any],
+        analyzed: List[Dict[str, Any]],
+        normalized: List[Dict[str, Any]],
+        rag_context: str,
+        snapshot_dir: Optional[str],
+    ) -> None:
+        base = Path(snapshot_dir or "outputs")
+        base.mkdir(parents=True, exist_ok=True)
+        # Reduzir DataFrames para samples e shapes
+        norm_summary = []
+        for item in normalized:
+            df = item.get("data")
+            tipo = item.get("tipo")
+            sample = None
+            shape = None
+            if df is not None:
+                try:
+                    shape = list(df.shape)
+                    sample = df.head(10).to_dict(orient="records")
+                except Exception:
+                    pass
+            norm_summary.append({"tipo": tipo, "shape": shape, "sample": sample})
+
+        snapshot = {
+            "briefing": briefing,
+            "analyzed_schemas": analyzed,
+            "normalized_summary": norm_summary,
+            "rag_context": rag_context,
+            "result": result,
+        }
+        out = base / "report_snapshot.json"
+        with out.open("w", encoding="utf-8") as f:
+            json.dump(snapshot, f, ensure_ascii=False, indent=2)
+
+
+# Helpers
+import re
+PT_STOPWORDS = {
+    "de","da","do","dos","das","o","a","os","as","e","&","para","por","the","of","and","grupo","s.a","sa"
+}
+
+def re_split_words(text: str) -> list[str]:
+    return re.findall(r"\w+", text or "", flags=re.UNICODE)

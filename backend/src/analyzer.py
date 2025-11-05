@@ -30,8 +30,9 @@ class AnalyzedFile:
 
 
 class IntelligentFileAnalyzer:
-    def __init__(self, use_llm: bool = False, llm_model: str = "gpt-4-turbo-preview"):
+    def __init__(self, use_llm: bool = False, use_gemini: bool = True, llm_model: str = "gpt-4-turbo-preview"):
         self.use_llm = use_llm and bool(os.getenv("OPENAI_API_KEY"))
+        self.use_gemini = use_gemini and bool(os.getenv("GEMINI_API_KEY"))
         self.llm_model = llm_model
         self._llm = None
 
@@ -42,7 +43,9 @@ class IntelligentFileAnalyzer:
         sample_data = df.head(10).to_dict("records")
         dtypes = {col: str(dtype) for col, dtype in df.dtypes.items()}
 
-        if self.use_llm:
+        if self.use_gemini:
+            schema = self._analyze_with_gemini(columns, sample_data, dtypes, context=file_context)
+        elif self.use_llm:
             schema = self._analyze_with_llm(columns, sample_data, dtypes, context=file_context)
         else:
             schema = self._analyze_with_heuristics(columns, sample_data, dtypes)
@@ -166,6 +169,14 @@ class IntelligentFileAnalyzer:
             content = content[:-3]
         return json.loads(content)
 
+    def _analyze_with_gemini(
+        self, columns: List[str], sample_data: List[Dict[str, Any]], dtypes: Dict[str, str], context: str
+    ) -> Dict[str, Any]:
+        from .gemini_client import GeminiClient
+
+        client = GeminiClient()
+        return client.analyze_schema(columns, sample_data, dtypes, context)
+
     # --- Normalizers
     def _normalize_ibope(self, df: pd.DataFrame, schema: Dict[str, Any]) -> Dict[str, Any]:
         colmap: Dict[str, str] = {}
@@ -256,4 +267,3 @@ class IntelligentFileAnalyzer:
 
     def _normalize_generic(self, df: pd.DataFrame, schema: Dict[str, Any]) -> Dict[str, Any]:
         return {"tipo": "outro", "data": df, "colunas_disponiveis": list(df.columns)}
-
