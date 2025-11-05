@@ -93,7 +93,7 @@ Esta documentação está dividida em **3 partes**:
 ```bash
 # 1. Clone o repositório
 git clone <seu-repo>
-cd media-report-ai
+cd M.A.R.I
 
 # 2. Configure o backend
 cd backend
@@ -288,7 +288,7 @@ Conteúdo...
 ## 📁 Estrutura de Arquivos
 
 ```
-media-report-ai/
+M.A.R.I/
 │
 ├── 📄 README.md                                  ← VOCÊ ESTÁ AQUI
 ├── 📄 INSTRUCOES_PROJETO_RELATORIOS_MIDIA_IA.md ← Parte 1
@@ -445,3 +445,4 @@ Este sistema lida com dados sensíveis de clientes. Certifique-se de:
 3. [PARTE 3: Frontend, N8N e Deploy](./INSTRUCOES_PARTE_3_FRONTEND_N8N_DEPLOY.md)
 
 **BOA SORTE! 🚀**
+
