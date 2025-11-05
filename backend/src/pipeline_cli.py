@@ -31,9 +31,13 @@ def main() -> None:
 
     pipeline = MediaReportPipeline()
     result = pipeline.process_full_report(briefing=briefing, uploaded_files=file_paths, user_id=user_id)
+    # Forçar UTF-8 no stdout quando possível (evita erro cp1252)
+    try:
+        sys.stdout.reconfigure(encoding='utf-8')  # type: ignore[attr-defined]
+    except Exception:
+        pass
     print(json.dumps(result, ensure_ascii=False))
 
 
 if __name__ == "__main__":
     main()
-
